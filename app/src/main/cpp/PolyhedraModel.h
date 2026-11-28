@@ -14,7 +14,8 @@ public:
     static std::pair<std::vector<Vertex>, std::vector<Index>> generateRhombicTriacontahedron(float scale = 1.0f);
     static std::pair<std::vector<Vertex>, std::vector<Index>> generateReticle1(float scale = 1.0f);
     static std::pair<std::vector<Vertex>, std::vector<Index>> generateReticle2(float scale = 1.0f);
-    static std::pair<std::vector<Vertex>, std::vector<Index>> generateUFOskirt(float inScale = 0.5f, float outScale = 0.5f, float thk = 0.2f);
+    static std::pair<std::vector<Vertex>, std::vector<Index>> generateUFOskirt(float inScale = 0.5f, float outScale = 1.0f, float thk = 0.2f);
+    static std::pair<std::vector<Vertex>, std::vector<Index>> generateRocket(float length = 2.0f, float thk = 0.5f);
 };
 
 #endif // STARFLYER_POLYHEDRA_MODEL_H

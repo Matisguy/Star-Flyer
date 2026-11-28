@@ -7,6 +7,7 @@
 #include <vector>
 #include "RigidBody.h"
 #include "GameSettings.h"
+#include "PlayerShip.h"
 
 struct HitmarkerEffect {
     float x = 0.0f;
@@ -24,7 +25,7 @@ class TapInputHandler {
 public:
     TapInputHandler();
 
-    void handleEvent(const SDL_Event &event, int screenWidth, int screenHeight);
+    void handleEvent(const SDL_Event &event, int screenWidth, int screenHeight, const PlayerShip *ship = nullptr);
     void update(float dt, int screenWidth, int screenHeight, const float viewMatrix[16], const float projectionMatrix[16], std::vector<std::unique_ptr<RigidBody>> &teapots);
 
     bool isTapActive() const { return isHeld_; }
@@ -39,6 +40,7 @@ private:
     float tapX_ = 0.0f;
     float tapY_ = 0.0f;
     float holdDuration_ = 0.0f;
+    bool isInside(float x, float y, float xmin, float ymin, float xmax, float ymax);
 
     RigidBody* pointedObject_ = nullptr;
     HitmarkerEffect hitmarker_;

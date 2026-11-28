@@ -15,10 +15,13 @@ TapInputHandler::TapInputHandler() {
 extern "C" void triggerAndroidBanner(const char* message);
 #endif
 
-void TapInputHandler::handleEvent(const SDL_Event &event, int screenWidth, int screenHeight) {
+void TapInputHandler::handleEvent(const SDL_Event &event, int screenWidth, int screenHeight, const PlayerShip *ship) {
     if (gGameSettings.gameState != GameState::PLAYING) {
         return;
     }
+    float boostCost = ship ? ship->boostCost : 15.0f;
+    float dodgeCost = ship ? ship->dodgeCost : 25.0f;
+    float margin = abs(screenWidth-screenHeight)/2;
 
     float x = 0.0f, y = 0.0f;
     bool isDown = false;
@@ -51,15 +54,151 @@ void TapInputHandler::handleEvent(const SDL_Event &event, int screenWidth, int s
         isUp = true;
     }
 
-    // Check HUD Exclusion Zone (Pause button top-left, Calibrate button top-right)
+    // Check HUD Exclusion Zone
     if (isDown) {
-        bool inPauseButton = (x < 220.0f && y < 120.0f);
-        bool inCalibButton = (x > (screenWidth - 240.0f) && y < 120.0f);
-        if (inPauseButton || inCalibButton) {
+        isHeld_ = true;
+        if (x < margin || x > screenWidth-margin) {
+            //refresh state
+            gGameSettings.braking = false;
+            gGameSettings.boosting = false;
+            gGameSettings.lookingBack = false;
+            gGameSettings.lookingUpward = false;
+            gGameSettings.lookingLeft = false;
+            gGameSettings.lookingRight = false;
+            gGameSettings.lookingDown = false;
+
+            float bottomY = screenHeight - 0.1875f * screenHeight;
+            float topY = 0.1875f * screenHeight;
+
+            // Alert Screen
+            if (isInside(x,y,0.25f*margin,0.5f * screenHeight - 0.25f*margin,0.75f*margin,0.5f * screenHeight + 0.5f*margin)) {
+
+            }
+
+            // Shoot Button
+            if (isInside(x,y,margin/9.0f,bottomY - margin/6.0f,margin/2.25f,bottomY + margin/6.0f)) {
+                if (!gGameSettings.armingShot) {
+                    gGameSettings.armTimer = 0.0f;
+                }
+                gGameSettings.armingShot = true;
+            }
+
+            // Laser Button
+            if (isInside(x,y,margin/1.8f,bottomY,margin*1.3f/1.8f,bottomY + margin/6.0f)) {
+                gGameSettings.plasmaReady = false;
+                gGameSettings.laserReady = true;
+                gGameSettings.bombReady = false;
+                gGameSettings.rocketReady = false;
+            }
+            // Bomb Button
+            if (isInside(x,y,margin*1.3f/1.8f,bottomY - margin/6.0f,margin/1.125f,bottomY)) {
+                gGameSettings.plasmaReady = false;
+                gGameSettings.laserReady = false;
+                gGameSettings.bombReady = true;
+                gGameSettings.rocketReady = false;
+            }
+            // Rocket Button
+            if (isInside(x,y,margin*1.3f/1.8f,bottomY,margin/1.125f,bottomY + margin/6.0f)) {
+                gGameSettings.plasmaReady = false;
+                gGameSettings.laserReady = false;
+                gGameSettings.bombReady = false;
+                gGameSettings.rocketReady = true;
+            }
+            // Plasma Button
+            if (isInside(x,y,margin/1.8f,bottomY - margin/6.0f,margin*1.3f/1.8f,bottomY)) {
+                gGameSettings.plasmaReady = true;
+                gGameSettings.laserReady = false;
+                gGameSettings.bombReady = false;
+                gGameSettings.rocketReady = false;
+            }
+
+            // Boost Button
+            if (isInside(x,y,screenWidth-0.625f*margin,bottomY-0.125f*margin,screenWidth-0.375f*margin,bottomY + 0.125f*margin)) {
+                if (gGameSettings.boosting || gGameSettings.currentBoost < boostCost) {
+                    return;
+                }
+                gGameSettings.currentBoost -= boostCost;
+                gGameSettings.boosting = true;
+            }
+            // Brake Button
+            if (isInside(x,y,screenWidth-0.3125f*margin,bottomY-0.125f*margin,screenWidth-0.0625f*margin,bottomY + 0.125f*margin)) {
+                gGameSettings.braking = true;
+            }
+            // Dodge Button
+            if (isInside(x,y,screenWidth-0.9375f*margin,bottomY-0.125f*margin,screenWidth-0.6875f*margin,bottomY + 0.125f*margin)) {
+                if (gGameSettings.currentBoost < dodgeCost) {
+                    return;
+                }
+                float xDel = x - (screenWidth - 0.8125f*margin);
+                float yDel = y - bottomY;
+                float dodgeNorm = xDel*xDel + yDel*yDel;
+                if (dodgeNorm > 0.001f) {
+                    float invLength = 1.0f/sqrt(dodgeNorm);
+                    gGameSettings.dodgeX = xDel*invLength;
+                    gGameSettings.dodgeY = yDel*invLength;
+                }
+                if (gGameSettings.dodgeX < 0.0f) {
+                    if (gGameSettings.dodgeY < 0.0f) {
+                        gGameSettings.dodgingNW = true;
+                    } else {
+                        gGameSettings.dodgingSW = true;
+                    }
+                } else {
+                    if (gGameSettings.dodgeY < 0.0f) {
+                        gGameSettings.dodgingNE = true;
+                    } else {
+                        gGameSettings.dodgingSE = true;
+                    }
+                }
+                if (gGameSettings.dodging) {
+                    return;
+                }
+                gGameSettings.currentBoost -= dodgeCost;
+                gGameSettings.dodging = true;
+                gGameSettings.dodgeTimer = 0.0f;
+            }
+
+            // Mirror Button
+            if (isInside(x,y,screenWidth-0.75f*margin,0.5f*screenHeight-0.25f*margin,screenWidth-0.25f*margin,0.5f*screenHeight + 0.25f*margin)) {
+                gGameSettings.lookingBack = true;
+            }
+
+            // Look Upward Button (smaller Y = top)
+            if (isInside(x,y,screenWidth-0.9375f*margin,0.5f*screenHeight-0.25f*margin,screenWidth-0.8125f*margin,0.5f*screenHeight - 0.125f*margin)) {
+                gGameSettings.lookingUpward = true;
+            }
+            // Look Left Button
+            if (isInside(x,y,screenWidth-0.9375f*margin,0.5f*screenHeight-0.125f*margin,screenWidth-0.8125f*margin,0.5f*screenHeight)) {
+                gGameSettings.lookingLeft = true;
+            }
+            // Look Right Button
+            if (isInside(x,y,screenWidth-0.9375f*margin,0.5f*screenHeight,screenWidth-0.8125f*margin,0.5f*screenHeight + 0.125f*margin)) {
+                gGameSettings.lookingRight = true;
+            }
+            // Look Down Button (larger Y = bottom)
+            if (isInside(x,y,screenWidth-0.9375f*margin,0.5f*screenHeight+0.125f*margin,screenWidth-0.8125f*margin,0.5f*screenHeight + 0.25f*margin)) {
+                gGameSettings.lookingDown = true;
+            }
+
+            // Calibrate Button (Top Right)
+            if (isInside(x,y,screenWidth-0.9375f*margin,topY-0.125f*margin,screenWidth-0.6875f*margin,topY + 0.125f*margin)) {
+                gGameSettings.calibrationRequested = true;
+            }
+
+            // Pause Button (Top Left)
+            if (isInside(x,y,0.6875f*margin,topY-0.125f*margin,0.9375f*margin,topY + 0.125f*margin)) {
+                gGameSettings.isPaused = true;
+                gGameSettings.gameState = GameState::PAUSED;
+            }
+
+            // Profile Picture
+            if (isInside(x,y,screenWidth-0.3125f*margin,topY-0.125f*margin,screenWidth-0.0625f*margin,topY + 0.125f*margin)) {
+
+            }
+
             return;
         }
 
-        isHeld_ = true;
         tapX_ = x;
         tapY_ = y;
         holdDuration_ = 0.0f;
@@ -72,7 +211,15 @@ void TapInputHandler::handleEvent(const SDL_Event &event, int screenWidth, int s
         hitmarker_.y = tapY_;
         hitmarker_.timeRemaining = 0.05f; // 0.05 seconds
 
-        // Send shotAt and chargedShot signals to pointed teapot
+        // Fire the Gun
+        if (gGameSettings.armingShot) {
+            //Write the gun specifics in detail later
+            gGameSettings.armingShot = false;
+            gGameSettings.armTimer = 0.0f;
+
+        }
+
+        // Send shotAt and chargedShot signals to pointed object
         if (pointedObject_) {
             bool isCharged = (holdDuration_ >= gGameSettings.chargeTime);
             pointedObject_->shotAt = true;
@@ -100,6 +247,11 @@ void TapInputHandler::update(float dt, int screenWidth, int screenHeight, const 
     // Update Hitmarker timer
     if (hitmarker_.timeRemaining > 0.0f) {
         hitmarker_.timeRemaining -= dt;
+    }
+
+    // Update Gun Timer
+    if (gGameSettings.armingShot) {
+        gGameSettings.armTimer += dt;
     }
 
     // Update Floating Messages timer
@@ -187,4 +339,8 @@ void TapInputHandler::update(float dt, int screenWidth, int screenHeight, const 
     } else {
         pointedObject_ = nullptr;
     }
+}
+
+bool TapInputHandler::isInside(float x, float y, float xmin, float ymin, float xmax, float ymax) {
+    return (x >= xmin) && (y >= ymin) && (x <= xmax) && (y <= ymax);
 }

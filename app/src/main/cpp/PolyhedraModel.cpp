@@ -370,3 +370,61 @@ std::pair<std::vector<Vertex>, std::vector<Index>> PolyhedraModel::generateUFOsk
 
     return {vertices, indices};
 }
+
+std::pair<std::vector<Vertex>, std::vector<Index>> PolyhedraModel::generateRocket(float length, float thk) {
+    std::vector<Vertex> vertices;
+    std::vector<Index> indices;
+
+    float sq3o2 = sqrt(3)*0.5f;
+    float sq3 = sqrt(3);
+
+    float rawVerts[29][3]= {
+            {0,0,thk+length}, //tip
+            {thk,0, length}, {0.5f*thk,sq3o2*thk, length}, {-0.5f*thk,sq3o2*thk,length},{-thk,0, length}, {-0.5f*thk,-sq3o2*thk, length},{0.5f*thk,-sq3o2*thk,length}, //nose cone
+            {thk,0, 0}, {0.5f*thk,sq3o2*thk, 0}, {-0.5f*thk,sq3o2*thk,0},{-thk,0, 0}, {-0.5f*thk,-sq3o2*thk, 0},{0.5f*thk,-sq3o2*thk,0}, //midbody
+            {1.5f*thk, sq3o2*thk, 0}, {thk, 1.0f/sq3, thk}, {-1.5f*thk, sq3o2*thk, 0}, {-thk, 1.0f/sq3, thk}, {0,-sq3*thk,0}, {0, 2.0f/sq3, thk}, //fin nose cones
+            {thk,0, -length}, {0.5f*thk,sq3o2*thk, -length}, {-0.5f*thk,sq3o2*thk,-length},{-thk,0, -length}, {-0.5f*thk,-sq3o2*thk, -length},{0.5f*thk,-sq3o2*thk,-length}, //body back
+            {1.5f*thk, sq3o2*thk, 0},  {-1.5f*thk, sq3o2*thk, 0}, {0,-sq3*thk,0},  //fin backs
+            {0,0,thk-length}
+    };
+
+    vertices.emplace_back(Vector3{rawVerts[0][0],rawVerts[0][1],rawVerts[0][2]}, Vector2{ 0.5f, 1.0f});
+    for (int i = 0; i < 6; ++i) {
+        vertices.emplace_back(Vector3{rawVerts[i+1][0],rawVerts[i+1][1],rawVerts[i+1][2]}, Vector2{i/6.0f,0.9f});
+    }
+    for (int i = 0; i < 6; ++i) {
+        vertices.emplace_back(Vector3{rawVerts[i+7][0],rawVerts[i+7][1],rawVerts[i+7][2]}, Vector2{i/6.0f,0.5f});
+    }
+    for (int i = 0; i < 3; ++i) {
+        vertices.emplace_back(Vector3{rawVerts[2*i+13][0],rawVerts[2*i+13][1],rawVerts[2*i+13][2]}, Vector2{i/3.0f + 1.0f/12.0f,0.3f});
+        vertices.emplace_back(Vector3{rawVerts[2*i+14][0],rawVerts[2*i+14][1],rawVerts[2*i+14][2]}, Vector2{i/3.0f + 1.0f/12.0f,0.4f});
+    }
+    for (int i = 0; i < 6; ++i) {
+        vertices.emplace_back(Vector3{rawVerts[i+19][0],rawVerts[i+7][1],rawVerts[i+19][2]}, Vector2{i/6.0f,0.2f});
+    }
+    for (int i = 0; i < 3; ++i) {
+        vertices.emplace_back(Vector3{rawVerts[i + 25][0], rawVerts[i + 25][1], rawVerts[i + 25][2]},Vector2{i / 3.0f + 1.0f / 12.0f, 0.2f});
+    }
+    vertices.emplace_back(Vector3{rawVerts[28][0],rawVerts[28][1],rawVerts[28][2]}, Vector2{ 0.5f, 0.0f});
+
+    Index rawIndices[][3] = {
+            {0,1,2},{0,2,3},{0,3,4},{0,4,5},{0,5,6},{0,6,1},
+            {1,7,2},{2,8,3},{3,9,4},{4,10,5},{5,11,6},{6,12,1},
+            {12,1,7},{7,2,8},{8,3,9},{9,4,10},{10,5,11},{11,6,12},
+            {7,8,14},{8,13,14},{13,7,14},
+            {9,10,16},{10,15,16},{15,9,16},
+            {11,12,18},{12,17,18},{17,11,18},
+            {7,13,19},{19,25,13},{13,8,25},{25,20,8},{8,9,20},{20,21,9},
+            {9,15,21},{21,26,15},{15,10,26},{26,22,10},{10,11,22},{22,23,11},
+            {11,17,23},{23,27,17},{17,12,27},{27,24,12},{12,7,24},{24,19,7},
+            {28,25,26},{28,26,27},{28,27,24},{28,24,25}
+    };
+
+    for (int i = 0; i < 49; ++i) {
+        indices.push_back(rawIndices[i][0]);
+        indices.push_back(rawIndices[i][1]);
+        indices.push_back(rawIndices[i][2]);
+    }
+
+    return {vertices, indices};
+}

@@ -33,7 +33,7 @@ Renderer::~Renderer() {
 }
 
 void Renderer::handleEvent(const SDL_Event &event) {
-    tapInputHandler_.handleEvent(event, width_, height_);
+    tapInputHandler_.handleEvent(event, static_cast<int>(width_), static_cast<int>(height_), playerShip_.get());
 }
 
 void Renderer::render() {
@@ -77,7 +77,7 @@ void Renderer::render() {
     // 3. Build 3D Perspective Projection Matrix
     float aspect = (height_ > 0) ? (float)width_ / (float)height_ : 1.0f;
     float projectionMatrix[16];
-    Utility::buildPerspectiveMatrix(projectionMatrix, 65.0f, aspect, 0.1f, 500.0f);
+    Utility::buildPerspectiveMatrix(projectionMatrix, 90.0f, aspect, 0.1f, 500.0f);
 
     // 4. Build Camera View Matrix from Orientation Tracker
     float viewMatrix[16];
@@ -142,6 +142,51 @@ void Renderer::render() {
 
     // 8. Update Tap Input Handler (raycasting, target pointing, shotAt destruction, hitmarkers)
     tapInputHandler_.update(dt, static_cast<int>(width_), static_cast<int>(height_), finalViewMatrix, projectionMatrix, gameObjects_);
+    if (gGameSettings.lookingUpward) {
+        Vec3 up = Vec3(finalViewMatrix[4],finalViewMatrix[5],finalViewMatrix[6]);
+        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
+        finalViewMatrix[4] = back.x;
+        finalViewMatrix[5] = back.y;
+        finalViewMatrix[6] = back.z;
+        finalViewMatrix[8] = -up.x;
+        finalViewMatrix[9] = -up.y;
+        finalViewMatrix[10] = -up.z;
+    }
+    if (gGameSettings.lookingLeft) {
+        Vec3 right = Vec3(finalViewMatrix[0],finalViewMatrix[1],finalViewMatrix[2]);
+        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
+        finalViewMatrix[0] = -back.x;
+        finalViewMatrix[1] = -back.y;
+        finalViewMatrix[2] = -back.z;
+        finalViewMatrix[8] = right.x;
+        finalViewMatrix[9] = right.y;
+        finalViewMatrix[10] = right.z;
+    }
+    if (gGameSettings.lookingRight) {
+        Vec3 right = Vec3(finalViewMatrix[0],finalViewMatrix[1],finalViewMatrix[2]);
+        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
+        finalViewMatrix[0] = back.x;
+        finalViewMatrix[1] = back.y;
+        finalViewMatrix[2] = back.z;
+        finalViewMatrix[8] = -right.x;
+        finalViewMatrix[9] = -right.y;
+        finalViewMatrix[10] = -right.z;
+    }
+    if (gGameSettings.lookingDown) {
+        Vec3 up = Vec3(finalViewMatrix[4],finalViewMatrix[5],finalViewMatrix[6]);
+        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
+        finalViewMatrix[4] = -back.x;
+        finalViewMatrix[5] = -back.y;
+        finalViewMatrix[6] = -back.z;
+        finalViewMatrix[8] = up.x;
+        finalViewMatrix[9] = up.y;
+        finalViewMatrix[10] = up.z;
+    }
+    if (gGameSettings.lookingBack) {
+        finalViewMatrix[8] *= -1.0f;
+        finalViewMatrix[9] *= -1.0f;
+        finalViewMatrix[10] *= -1.0f;
+    }
 
     // Clear color and depth buffers
     SDL_GPUColorTargetInfo colorTarget = {};
@@ -239,9 +284,9 @@ void Renderer::render() {
         shader_->setColor(0.1f, 0.95f, 0.4f, 1.0f); // Bright Neon Cyan-Green
         shader_->drawModel(*crosshair2Model_);
 
-        // And once more time for the far crosshair
+        // And one more time for the far crosshair
         crosshairBody.position = crosshairBody.position + forwardDir * 4.0f;
-        crosshairBody.orientation = playerShip_->getRigidBody().orientation;
+        crosshairBody.orientation = Quaternion(1,0,0,0);
         crosshairBody.scale = 0.05f;
 
         crosshairBody.getModelMatrix(modelMatrix);
@@ -273,6 +318,164 @@ void Renderer::render() {
             hitmarkerTexture_ = TextureAsset::loadAsset(device_, "hitmarkerdefault.png");
         }
         drawHudQuad(hitmarker.x, hitmarker.y, 48.0f, 48.0f, hitmarkerTexture_, 1.0f, 0.2f, 0.2f, 1.0f);
+    }
+
+    // F. Build the HUD.
+    if(isPlaying && !isPaused) {
+        const float screenWidth = static_cast<float>(width_);
+        const float screenHeight = static_cast<float>(height_);
+        const float margin = 0.5f * (screenWidth - screenHeight);
+
+        auto solidTexture = TextureAsset::createSolidTexture(device_, 255, 255, 255, 255);
+        auto shootButtonCharged =TextureAsset::loadAsset(device_, "shootbuttoncharged.png");
+        auto shootButtonDown =TextureAsset::loadAsset(device_, "shootbuttondown.png");
+        auto shootButtonUp =TextureAsset::loadAsset(device_, "shootbuttonup.png");
+        auto plasmaButtonDown =TextureAsset::loadAsset(device_, "plasmabuttondown.png");
+        auto plasmaButtonUp =TextureAsset::loadAsset(device_, "plasmabuttonup.png");
+        auto laserButtonDown =TextureAsset::loadAsset(device_, "laserbuttondown.png");
+        auto laserButtonUp =TextureAsset::loadAsset(device_, "laserbuttonup.png");
+        auto bombButtonDown =TextureAsset::loadAsset(device_, "bombbuttondown.png");
+        auto bombButtonUp =TextureAsset::loadAsset(device_, "bombbuttonup.png");
+        auto rocketButtonDown =TextureAsset::loadAsset(device_, "rocketbuttondown.png");
+        auto rocketButtonUp =TextureAsset::loadAsset(device_, "rocketbuttonup.png");
+        auto boostButtonDown =TextureAsset::loadAsset(device_, "boostbuttondown.png");
+        auto boostButtonUp =TextureAsset::loadAsset(device_, "boostbuttonup.png");
+        auto brakeButtonDown =TextureAsset::loadAsset(device_, "brakebuttondown.png");
+        auto brakeButtonUp =TextureAsset::loadAsset(device_, "brakebuttonup.png");
+        auto dodgeSWbuttonDown =TextureAsset::loadAsset(device_, "dodgeswbuttondown.png");
+        auto dodgeSWbuttonUp =TextureAsset::loadAsset(device_, "dodgeswbuttonup.png");
+        auto calibrateButtonDown =TextureAsset::loadAsset(device_, "calibratebuttondown.png");
+        auto calibrateButtonUp =TextureAsset::loadAsset(device_, "calibratebuttonup.png");
+        auto pauseButton =TextureAsset::loadAsset(device_, "pausebutton.png");
+        auto upButtonDown =TextureAsset::loadAsset(device_, "upbuttondown.png");
+        auto upButtonUp =TextureAsset::loadAsset(device_, "upbuttonup.png");
+
+        // HUD backdrop
+        drawHudQuad(0.5f * margin, 0.5f * screenHeight, margin, screenHeight, solidTexture, 0.0f,
+                    0.1f, 0.3f, 0.5f);
+        drawHudQuad(screenWidth - 0.5f * margin, 0.5f * screenHeight, margin, screenHeight,
+                    solidTexture, 0.0f, 0.1f, 0.3f, 0.5f);
+
+        // Alert Screen background
+        drawHudQuad(0.5f * margin, 0.5f * screenHeight, 0.5f * margin, 0.5f * margin, solidTexture,
+                    0.0f, 0.0f, 0.0f, 1.0f);
+
+        // Mirror Screen background
+        drawHudQuad(screenWidth - 0.5f * margin, 0.5f * screenHeight, 0.5f * margin, 0.5f * margin,
+                    solidTexture, 0.0f, 0.0f, 0.0f, 1.0f);
+
+        const float bottomY = screenHeight - 0.1875f * screenHeight;
+        const float topY = 0.1875f * screenHeight;
+
+        // Shoot Button
+        if (gGameSettings.armingShot) {
+            // note to self: add charged button code later
+            drawHudQuad(margin / 3.6f, bottomY, margin/3.0f, margin/3.0f, shootButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(margin / 3.6f, bottomY, margin/3.0f, margin/3.0f, shootButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+
+        // Plasma Ammo Button
+        if (gGameSettings.plasmaReady) {
+            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, plasmaButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, plasmaButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+        // Laser Ammo Button
+        if (gGameSettings.laserReady) {
+            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, laserButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, laserButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+        // Bomb Ammo Button
+        if (gGameSettings.bombReady) {
+            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, bombButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, bombButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+        // Rocket Ammo Button
+        if (gGameSettings.rocketReady) {
+            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, rocketButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, rocketButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+
+        // Boost Button
+        if (gGameSettings.boosting) {
+            drawHudQuad(screenWidth-0.5f*margin, bottomY, 0.25f*margin, 0.25f*margin, boostButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(screenWidth-0.5f*margin, bottomY, 0.25f*margin, 0.25f*margin, boostButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+
+        // Brake Button
+        if (gGameSettings.braking) {
+            drawHudQuad(screenWidth-0.1875f*margin, bottomY, 0.25f*margin, 0.25f*margin, brakeButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(screenWidth-0.1875f*margin, bottomY, 0.25f*margin, 0.25f*margin, brakeButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+
+        // Dodge SW Button
+        if (gGameSettings.dodgingSW) {
+            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+        } else {
+            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+        }
+        // Dodge NW Button (90 deg)
+        if (gGameSettings.dodgingNW) {
+            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+        } else {
+            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+        }
+        // Dodge SE Button (270 deg)
+        if (gGameSettings.dodgingSE) {
+            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+        } else {
+            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+        }
+        // Dodge NE Button (180 deg)
+        if (gGameSettings.dodgingNE) {
+            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+        } else {
+            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+        }
+
+        // Calibrate Button (Top Right)
+        if (gGameSettings.calibrationRequested) {
+            drawHudQuad(screenWidth-0.8125f*margin, topY, 0.25f*margin, 0.25f*margin, calibrateButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(screenWidth-0.8125f*margin, topY, 0.25f*margin, 0.25f*margin, calibrateButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+        }
+
+        // Pause Button (Top Left)
+        drawHudQuad(0.8125f*margin, topY, 0.25f*margin, 0.25f*margin, pauseButton, 1.0f, 1.0f, 1.0f, 1.0f);
+
+        // Profile Picture (commented out until I get User Profiles implemented)
+        // drawHudQuad(screenWidth-0.1875f*margin, topY, 0.25f*margin, 0.25f*margin, profilePicture, 1.0f, 1.0f, 1.0f, 1.0f);
+
+        // Look Upwards button (Up = smaller Y)
+        if (gGameSettings.lookingUpward) {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+        } else {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+        }
+        // Look Left button (270 deg)
+        if (gGameSettings.lookingLeft) {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+        } else {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+        }
+        // Look Right button (90 deg)
+        if (gGameSettings.lookingRight) {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+        } else {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+        }
+        // Look Down button (180 deg) (Down = larger Y)
+        if (gGameSettings.lookingDown) {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+        } else {
+            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+        }
     }
 
     shader_->deactivate();
@@ -316,7 +519,7 @@ void Renderer::drawHudLine(float x1, float y1, float x2, float y2, float thickne
     shader_->drawModel(tempLineModel);
 }
 
-void Renderer::drawHudQuad(float centerX, float centerY, float w, float h, std::shared_ptr<TextureAsset> texture, float r, float g, float b, float a) {
+void Renderer::drawHudQuad(float centerX, float centerY, float w, float h, std::shared_ptr<TextureAsset> texture, float r, float g, float b, float a, int rotationDegrees) {
     if (!device_ || width_ == 0 || height_ == 0) return;
 
     float ortho2D[16];
@@ -333,11 +536,33 @@ void Renderer::drawHudQuad(float centerX, float centerY, float w, float h, std::
     float y0 = mapY(centerY - h * 0.5f);
     float y1 = mapY(centerY + h * 0.5f);
 
+    Vector2 uv0{0.0f, 0.0f};
+    Vector2 uv1{1.0f, 0.0f};
+    Vector2 uv2{1.0f, 1.0f};
+    Vector2 uv3{0.0f, 1.0f};
+
+    if (rotationDegrees == 90) {
+        uv0 = Vector2{0.0f, 1.0f};
+        uv1 = Vector2{0.0f, 0.0f};
+        uv2 = Vector2{1.0f, 0.0f};
+        uv3 = Vector2{1.0f, 1.0f};
+    } else if (rotationDegrees == 180) {
+        uv0 = Vector2{1.0f, 1.0f};
+        uv1 = Vector2{0.0f, 1.0f};
+        uv2 = Vector2{0.0f, 0.0f};
+        uv3 = Vector2{1.0f, 0.0f};
+    } else if (rotationDegrees == 270) {
+        uv0 = Vector2{1.0f, 0.0f};
+        uv1 = Vector2{1.0f, 1.0f};
+        uv2 = Vector2{0.0f, 1.0f};
+        uv3 = Vector2{0.0f, 0.0f};
+    }
+
     std::vector<Vertex> quadVertices = {
-        Vertex(Vector3{x0, y0, 0.0f}, Vector2{0.0f, 0.0f}),
-        Vertex(Vector3{x1, y0, 0.0f}, Vector2{1.0f, 0.0f}),
-        Vertex(Vector3{x1, y1, 0.0f}, Vector2{1.0f, 1.0f}),
-        Vertex(Vector3{x0, y1, 0.0f}, Vector2{0.0f, 1.0f}),
+        Vertex(Vector3{x0, y0, 0.0f}, uv0),
+        Vertex(Vector3{x1, y0, 0.0f}, uv1),
+        Vertex(Vector3{x1, y1, 0.0f}, uv2),
+        Vertex(Vector3{x0, y1, 0.0f}, uv3),
     };
     std::vector<Index> quadIndices = {0, 1, 2, 0, 2, 3};
 

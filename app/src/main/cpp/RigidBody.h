@@ -117,7 +117,14 @@ public:
     // Resolve collision between two rigid bodies with linear & angular momentum exchange
     static void resolveCollision(RigidBody &a, RigidBody &b);
 
-    int type; // what is this object actually supposed to be?
+    int subtype; // what is this object actually supposed to be?
+    int type; // subtype    0               1
+    //  0   PlayerShip      Base Shuttle
+    //  1   Enemy           UFO
+    //  2   Pickup          Shielding       NewShield   Boost   FuelCell    Money       Missiles    Bombs
+    //  3   Projectile      pRocket         pBomb       eRocket eBomb       pBigRocket  pNuke       eBigRocket  eNuke   pHoming     eHoming
+    //  4   Interactable    Box o'stuff
+    //  5   Decor           Asteroid
 
     Vec3 position;
     Vec3 velocity;

@@ -35,7 +35,7 @@ private:
     void updateSkybox(const std::string &textureName);
 
     void drawHudLine(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b, float a = 1.0f);
-    void drawHudQuad(float centerX, float centerY, float w, float h, std::shared_ptr<TextureAsset> texture, float r, float g, float b, float a = 1.0f);
+    void drawHudQuad(float centerX, float centerY, float w, float h, std::shared_ptr<TextureAsset> texture, float r, float g, float b, float a = 1.0f, int rotationDegrees = 0);
 
     SDL_Window *window_;
     SDL_GPUDevice *device_ = nullptr;
@@ -58,12 +58,6 @@ private:
     std::unique_ptr<Model> teapotModel_;
     std::unique_ptr<Model> crosshair1Model_;
     std::unique_ptr<Model> crosshair2Model_;
-
-    // Polyhedra Models
-    std::unique_ptr<Model> icosahedronModel_;
-    std::unique_ptr<Model> rhombicDodecahedronModel_;
-    std::unique_ptr<Model> rhombicuboctahedronModel_;
-    std::unique_ptr<Model> rhombicTriacontahedronModel_;
 
     // Polyhedra Models
     std::unique_ptr<Model> icosahedronModel_;
