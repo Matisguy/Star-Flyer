@@ -138,11 +138,10 @@ void PlayerShip::calibrate(const float viewSensorMatrix[16]) {
 }
 
 void PlayerShip::update(float dt, const Vec3 &cameraVector, const float viewSensorMatrix[16]) {
-    float currentSpeed;
     if (!initialized_) {
         calibrate(viewSensorMatrix);
         initialized_ = true;
-        currentSpeed = 0.0f;
+        currentSpeed_ = 0.0f;
     }
 
     if (gGameSettings.calibrationRequested) {
@@ -211,10 +210,12 @@ void PlayerShip::update(float dt, const Vec3 &cameraVector, const float viewSens
         if (gGameSettings.braking) {
             adjSpeed = 0.0f;
         }
-        if (currentSpeed - adjSpeed > 0.01f || adjSpeed - currentSpeed > 0.01f) {
-            currentSpeed += (adjSpeed - currentSpeed) * handlingAgility * dt;   //exponential decay to target speed
+        if (std::abs(currentSpeed_ - adjSpeed) > 0.001f) {
+            currentSpeed_ += (adjSpeed - currentSpeed_) * handlingAgility * dt;   //exponential decay to target speed
+        } else {
+            currentSpeed_ = adjSpeed;
         }
-        rigidBody_->velocity = shipForward * currentSpeed;
+        rigidBody_->velocity = shipForward * currentSpeed_;
     } else {
         float dodgeSpeed = 64.0f;
         Vec3 shipRight(shipMatrix[0], shipMatrix[1], shipMatrix[2]);

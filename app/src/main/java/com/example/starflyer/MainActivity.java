@@ -126,12 +126,17 @@ public class MainActivity extends SDLActivity implements SensorEventListener {
 
     private void setGameState(int state) {
         nativeSetGameState(state);
+        setGameStateFromNative(state);
+    }
 
-        mainMenuContainer.setVisibility(state == STATE_MAIN_MENU ? View.VISIBLE : View.GONE);
-        levelSelectContainer.setVisibility(state == STATE_LEVEL_SELECT ? View.VISIBLE : View.GONE);
-        workshopContainer.setVisibility(state == STATE_WORKSHOP ? View.VISIBLE : View.GONE);
-        pauseContainer.setVisibility(state == STATE_PAUSED ? View.VISIBLE : View.GONE);
-        inGameHudContainer.setVisibility(state == STATE_PLAYING ? View.VISIBLE : View.GONE);
+    public void setGameStateFromNative(final int state) {
+        runOnUiThread(() -> {
+            mainMenuContainer.setVisibility(state == STATE_MAIN_MENU ? View.VISIBLE : View.GONE);
+            levelSelectContainer.setVisibility(state == STATE_LEVEL_SELECT ? View.VISIBLE : View.GONE);
+            workshopContainer.setVisibility(state == STATE_WORKSHOP ? View.VISIBLE : View.GONE);
+            pauseContainer.setVisibility(state == STATE_PAUSED ? View.VISIBLE : View.GONE);
+            inGameHudContainer.setVisibility(state == STATE_PLAYING ? View.VISIBLE : View.GONE);
+        });
     }
 
     // Asset Fallback Helper: Loads custom asset from assets/ui/ if present, otherwise falls back to system styling

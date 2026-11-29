@@ -69,6 +69,7 @@ public:
 private:
     ShipType currentType_ = ShipType::FIGHTER;
     ShipStats stats_;
+    float currentSpeed_ = 0.0f;
 
     std::unique_ptr<RigidBody> rigidBody_;
     float calibSensorMatrix_[16] = {

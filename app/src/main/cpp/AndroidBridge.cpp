@@ -40,6 +40,30 @@ void triggerAndroidBanner(const char* message) {
     }
 }
 
+void triggerAndroidSetGameState(int state) {
+    if (!gJavaVM || !gMainActivityObj) return;
+    JNIEnv* env = nullptr;
+    jint getEnvRes = gJavaVM->GetEnv((void**)&env, JNI_VERSION_1_6);
+    bool attached = false;
+    if (getEnvRes == JNI_EDETACHED) {
+        if (gJavaVM->AttachCurrentThread(&env, nullptr) == JNI_OK) {
+            attached = true;
+        } else {
+            return;
+        }
+    }
+    if (env) {
+        jclass clazz = env->GetObjectClass(gMainActivityObj);
+        jmethodID method = env->GetMethodID(clazz, "setGameStateFromNative", "(I)V");
+        if (method) {
+            env->CallVoidMethod(gMainActivityObj, method, state);
+        }
+    }
+    if (attached) {
+        gJavaVM->DetachCurrentThread();
+    }
+}
+
 JNIEXPORT void JNICALL
 Java_com_example_starflyer_MainActivity_nativeRequestCalibration(
         JNIEnv *env, jobject thiz) {

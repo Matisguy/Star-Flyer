@@ -9,6 +9,7 @@
 #include "TextureAsset.h"
 #include "TeapotModel.h"
 #include "PolyhedraModel.h"
+#include "HudLayout.h"
 
 Renderer::~Renderer() {
     if (!device_) {
@@ -21,8 +22,19 @@ Renderer::~Renderer() {
     teapotModel_.reset();
     crosshair1Model_.reset();
     crosshair2Model_.reset();
+    icosahedronModel_.reset();
+    rhombicDodecahedronModel_.reset();
+    rhombicuboctahedronModel_.reset();
+    rhombicTriacontahedronModel_.reset();
+    mirrorTextureAsset_.reset();
     shader_.reset();
 
+    if (mirrorColorTexture_) {
+        SDL_ReleaseGPUTexture(device_, mirrorColorTexture_);
+    }
+    if (mirrorDepthTexture_) {
+        SDL_ReleaseGPUTexture(device_, mirrorDepthTexture_);
+    }
     if (depthTexture_) {
         SDL_ReleaseGPUTexture(device_, depthTexture_);
     }
@@ -140,52 +152,115 @@ void Renderer::render() {
         }
     }
 
-    // 8. Update Tap Input Handler (raycasting, target pointing, shotAt destruction, hitmarkers)
-    tapInputHandler_.update(dt, static_cast<int>(width_), static_cast<int>(height_), finalViewMatrix, projectionMatrix, gameObjects_);
+    // 8. Apply Look Up/Down/Left/Right/Back offsets to both viewRotation (Skybox) and finalViewMatrix (World Objects)
     if (gGameSettings.lookingUpward) {
-        Vec3 up = Vec3(finalViewMatrix[4],finalViewMatrix[5],finalViewMatrix[6]);
-        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
-        finalViewMatrix[4] = back.x;
-        finalViewMatrix[5] = back.y;
-        finalViewMatrix[6] = back.z;
-        finalViewMatrix[8] = -up.x;
-        finalViewMatrix[9] = -up.y;
-        finalViewMatrix[10] = -up.z;
+        float rot[16], tempR[16], tempV[16];
+        Utility::buildIdentityMatrix(rot);
+        rot[5] = 0.0f;  rot[6] = -1.0f;
+        rot[9] = 1.0f;  rot[10] = 0.0f;
+        Utility::multiplyMatrix4x4(rot, viewRotation, tempR);
+        Utility::multiplyMatrix4x4(rot, finalViewMatrix, tempV);
+        for (int i = 0; i < 16; ++i) { viewRotation[i] = tempR[i]; finalViewMatrix[i] = tempV[i]; }
+    } else if (gGameSettings.lookingDown) {
+        float rot[16], tempR[16], tempV[16];
+        Utility::buildIdentityMatrix(rot);
+        rot[5] = 0.0f;  rot[6] = 1.0f;
+        rot[9] = -1.0f; rot[10] = 0.0f;
+        Utility::multiplyMatrix4x4(rot, viewRotation, tempR);
+        Utility::multiplyMatrix4x4(rot, finalViewMatrix, tempV);
+        for (int i = 0; i < 16; ++i) { viewRotation[i] = tempR[i]; finalViewMatrix[i] = tempV[i]; }
+    } else if (gGameSettings.lookingLeft) {
+        float rot[16], tempR[16], tempV[16];
+        Utility::buildIdentityMatrix(rot);
+        rot[0] = 0.0f;  rot[2] = 1.0f;
+        rot[8] = -1.0f; rot[10] = 0.0f;
+        Utility::multiplyMatrix4x4(rot, viewRotation, tempR);
+        Utility::multiplyMatrix4x4(rot, finalViewMatrix, tempV);
+        for (int i = 0; i < 16; ++i) { viewRotation[i] = tempR[i]; finalViewMatrix[i] = tempV[i]; }
+    } else if (gGameSettings.lookingRight) {
+        float rot[16], tempR[16], tempV[16];
+        Utility::buildIdentityMatrix(rot);
+        rot[0] = 0.0f;  rot[2] = -1.0f;
+        rot[8] = 1.0f;  rot[10] = 0.0f;
+        Utility::multiplyMatrix4x4(rot, viewRotation, tempR);
+        Utility::multiplyMatrix4x4(rot, finalViewMatrix, tempV);
+        for (int i = 0; i < 16; ++i) { viewRotation[i] = tempR[i]; finalViewMatrix[i] = tempV[i]; }
+    } else if (gGameSettings.lookingBack) {
+        float rot[16], tempR[16], tempV[16];
+        Utility::buildIdentityMatrix(rot);
+        rot[0] = -1.0f;
+        rot[10] = -1.0f;
+        Utility::multiplyMatrix4x4(rot, viewRotation, tempR);
+        Utility::multiplyMatrix4x4(rot, finalViewMatrix, tempV);
+        for (int i = 0; i < 16; ++i) { viewRotation[i] = tempR[i]; finalViewMatrix[i] = tempV[i]; }
     }
-    if (gGameSettings.lookingLeft) {
-        Vec3 right = Vec3(finalViewMatrix[0],finalViewMatrix[1],finalViewMatrix[2]);
-        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
-        finalViewMatrix[0] = -back.x;
-        finalViewMatrix[1] = -back.y;
-        finalViewMatrix[2] = -back.z;
-        finalViewMatrix[8] = right.x;
-        finalViewMatrix[9] = right.y;
-        finalViewMatrix[10] = right.z;
-    }
-    if (gGameSettings.lookingRight) {
-        Vec3 right = Vec3(finalViewMatrix[0],finalViewMatrix[1],finalViewMatrix[2]);
-        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
-        finalViewMatrix[0] = back.x;
-        finalViewMatrix[1] = back.y;
-        finalViewMatrix[2] = back.z;
-        finalViewMatrix[8] = -right.x;
-        finalViewMatrix[9] = -right.y;
-        finalViewMatrix[10] = -right.z;
-    }
-    if (gGameSettings.lookingDown) {
-        Vec3 up = Vec3(finalViewMatrix[4],finalViewMatrix[5],finalViewMatrix[6]);
-        Vec3 back = Vec3(finalViewMatrix[8],finalViewMatrix[9],finalViewMatrix[10]);
-        finalViewMatrix[4] = -back.x;
-        finalViewMatrix[5] = -back.y;
-        finalViewMatrix[6] = -back.z;
-        finalViewMatrix[8] = up.x;
-        finalViewMatrix[9] = up.y;
-        finalViewMatrix[10] = up.z;
-    }
-    if (gGameSettings.lookingBack) {
-        finalViewMatrix[8] *= -1.0f;
-        finalViewMatrix[9] *= -1.0f;
-        finalViewMatrix[10] *= -1.0f;
+
+    tapInputHandler_.update(dt, static_cast<int>(width_), static_cast<int>(height_), finalViewMatrix, projectionMatrix, gameObjects_);
+
+    // 9. Render Rear View Mirror Pass (Offscreen to mirrorColorTexture_)
+    if (isPlaying && !isPaused && ensureMirrorTextures()) {
+        float rearViewRotation[16], rearFinalViewMatrix[16];
+        float rot180[16];
+        Utility::buildIdentityMatrix(rot180);
+        rot180[0] = -1.0f;
+        rot180[10] = -1.0f;
+        Utility::multiplyMatrix4x4(rot180, viewRotation, rearViewRotation);
+        Utility::multiplyMatrix4x4(rot180, finalViewMatrix, rearFinalViewMatrix);
+
+        float mirrorProj[16];
+        Utility::buildPerspectiveMatrix(mirrorProj, 75.0f, 1.0f, 0.1f, 500.0f);
+
+        SDL_GPUColorTargetInfo mirrorColorTarget = {};
+        mirrorColorTarget.texture = mirrorColorTexture_;
+        mirrorColorTarget.clear_color = {0.02f, 0.02f, 0.08f, 1.0f};
+        mirrorColorTarget.load_op = SDL_GPU_LOADOP_CLEAR;
+        mirrorColorTarget.store_op = SDL_GPU_STOREOP_STORE;
+        mirrorColorTarget.cycle = false;
+
+        SDL_GPUDepthStencilTargetInfo mirrorDepthTarget = {};
+        mirrorDepthTarget.texture = mirrorDepthTexture_;
+        mirrorDepthTarget.clear_depth = 1.0f;
+        mirrorDepthTarget.load_op = SDL_GPU_LOADOP_CLEAR;
+        mirrorDepthTarget.store_op = SDL_GPU_STOREOP_DONT_CARE;
+        mirrorDepthTarget.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
+        mirrorDepthTarget.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
+        mirrorDepthTarget.cycle = false;
+
+        SDL_GPURenderPass *mirrorPass = SDL_BeginGPURenderPass(commandBuffer, &mirrorColorTarget, 1, &mirrorDepthTarget);
+        shader_->activate(commandBuffer, mirrorPass);
+
+        if (skyboxModel_) {
+            float skyboxMvp[16];
+            Utility::multiplyMatrix4x4(mirrorProj, rearViewRotation, skyboxMvp);
+            shader_->setProjectionMatrix(skyboxMvp);
+            shader_->setColor(1.0f, 1.0f, 1.0f, 1.0f);
+            shader_->drawModel(*skyboxModel_);
+        }
+
+        if (playerShip_) {
+            for (const auto &obj : gameObjects_) {
+                float modelMatrix[16], viewMvp[16], finalMvp[16];
+                obj->getModelMatrix(modelMatrix);
+                Utility::multiplyMatrix4x4(rearFinalViewMatrix, modelMatrix, viewMvp);
+                Utility::multiplyMatrix4x4(mirrorProj, viewMvp, finalMvp);
+
+                shader_->setProjectionMatrix(finalMvp);
+                shader_->setColor(obj->color.x, obj->color.y, obj->color.z, 1.0f);
+
+                Model *targetModel = teapotModel_.get();
+                if (obj->type == 1 && icosahedronModel_) targetModel = icosahedronModel_.get();
+                else if (obj->type == 2 && rhombicDodecahedronModel_) targetModel = rhombicDodecahedronModel_.get();
+                else if (obj->type == 3 && rhombicuboctahedronModel_) targetModel = rhombicuboctahedronModel_.get();
+                else if (obj->type == 4 && rhombicTriacontahedronModel_) targetModel = rhombicTriacontahedronModel_.get();
+
+                if (targetModel) {
+                    shader_->drawModel(*targetModel);
+                }
+            }
+        }
+
+        shader_->deactivate();
+        SDL_EndGPURenderPass(mirrorPass);
     }
 
     // Clear color and depth buffers
@@ -202,7 +277,7 @@ void Renderer::render() {
     depthTarget.store_op = SDL_GPU_STOREOP_DONT_CARE;
     depthTarget.stencil_load_op = SDL_GPU_LOADOP_DONT_CARE;
     depthTarget.stencil_store_op = SDL_GPU_STOREOP_DONT_CARE;
-    depthTarget.cycle = true;
+    depthTarget.cycle = false;
 
     SDL_GPURenderPass *renderPass =
             SDL_BeginGPURenderPass(commandBuffer, &colorTarget, 1, &depthTarget);
@@ -321,166 +396,219 @@ void Renderer::render() {
     }
 
     // F. Build the HUD.
-    if(isPlaying && !isPaused) {
-        const float screenWidth = static_cast<float>(width_);
-        const float screenHeight = static_cast<float>(height_);
-        const float margin = 0.5f * (screenWidth - screenHeight);
-
-        auto solidTexture = TextureAsset::createSolidTexture(device_, 255, 255, 255, 255);
-        auto shootButtonCharged =TextureAsset::loadAsset(device_, "shootbuttoncharged.png");
-        auto shootButtonDown =TextureAsset::loadAsset(device_, "shootbuttondown.png");
-        auto shootButtonUp =TextureAsset::loadAsset(device_, "shootbuttonup.png");
-        auto plasmaButtonDown =TextureAsset::loadAsset(device_, "plasmabuttondown.png");
-        auto plasmaButtonUp =TextureAsset::loadAsset(device_, "plasmabuttonup.png");
-        auto laserButtonDown =TextureAsset::loadAsset(device_, "laserbuttondown.png");
-        auto laserButtonUp =TextureAsset::loadAsset(device_, "laserbuttonup.png");
-        auto bombButtonDown =TextureAsset::loadAsset(device_, "bombbuttondown.png");
-        auto bombButtonUp =TextureAsset::loadAsset(device_, "bombbuttonup.png");
-        auto rocketButtonDown =TextureAsset::loadAsset(device_, "rocketbuttondown.png");
-        auto rocketButtonUp =TextureAsset::loadAsset(device_, "rocketbuttonup.png");
-        auto boostButtonDown =TextureAsset::loadAsset(device_, "boostbuttondown.png");
-        auto boostButtonUp =TextureAsset::loadAsset(device_, "boostbuttonup.png");
-        auto brakeButtonDown =TextureAsset::loadAsset(device_, "brakebuttondown.png");
-        auto brakeButtonUp =TextureAsset::loadAsset(device_, "brakebuttonup.png");
-        auto dodgeSWbuttonDown =TextureAsset::loadAsset(device_, "dodgeswbuttondown.png");
-        auto dodgeSWbuttonUp =TextureAsset::loadAsset(device_, "dodgeswbuttonup.png");
-        auto calibrateButtonDown =TextureAsset::loadAsset(device_, "calibratebuttondown.png");
-        auto calibrateButtonUp =TextureAsset::loadAsset(device_, "calibratebuttonup.png");
-        auto pauseButton =TextureAsset::loadAsset(device_, "pausebutton.png");
-        auto upButtonDown =TextureAsset::loadAsset(device_, "upbuttondown.png");
-        auto upButtonUp =TextureAsset::loadAsset(device_, "upbuttonup.png");
+    if (isPlaying && !isPaused) {
+        float margin = gHudLayout.margin;
+        float screenWidth = static_cast<float>(width_);
+        float screenHeight = static_cast<float>(height_);
 
         // HUD backdrop
-        drawHudQuad(0.5f * margin, 0.5f * screenHeight, margin, screenHeight, solidTexture, 0.0f,
-                    0.1f, 0.3f, 0.5f);
-        drawHudQuad(screenWidth - 0.5f * margin, 0.5f * screenHeight, margin, screenHeight,
-                    solidTexture, 0.0f, 0.1f, 0.3f, 0.5f);
+        drawHudQuad(gHudLayout.backdropLeft, hudSolidTexture_, 0.0f, 0.1f, 0.3f, 0.5f);
+        drawHudQuad(gHudLayout.backdropRight, hudSolidTexture_, 0.0f, 0.1f, 0.3f, 0.5f);
 
         // Alert Screen background
-        drawHudQuad(0.5f * margin, 0.5f * screenHeight, 0.5f * margin, 0.5f * margin, solidTexture,
-                    0.0f, 0.0f, 0.0f, 1.0f);
+        drawHudQuad(gHudLayout.alertScreen, hudSolidTexture_, 0.0f, 0.0f, 0.0f, 1.0f);
 
-        // Mirror Screen background
-        drawHudQuad(screenWidth - 0.5f * margin, 0.5f * screenHeight, 0.5f * margin, 0.5f * margin,
-                    solidTexture, 0.0f, 0.0f, 0.0f, 1.0f);
-
-        const float bottomY = screenHeight - 0.1875f * screenHeight;
-        const float topY = 0.1875f * screenHeight;
+        // Mirror Screen background (Rear View Mirror)
+        if (mirrorTextureAsset_) {
+            drawHudQuad(gHudLayout.mirrorScreen, mirrorTextureAsset_, 1.0f, 1.0f, 1.0f, 1.0f);
+        } else {
+            drawHudQuad(gHudLayout.mirrorScreen, hudSolidTexture_, 0.0f, 0.0f, 0.0f, 1.0f);
+        }
 
         // Shoot Button
         if (gGameSettings.armingShot) {
-            // note to self: add charged button code later
-            drawHudQuad(margin / 3.6f, bottomY, margin/3.0f, margin/3.0f, shootButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            if (gGameSettings.armTimer >= playerShip_->chargeTime) {
+                drawHudQuad(gHudLayout.shootBtn, shootButtonCharged_, 1.0f, 1.0f, 1.0f, 1.0f);
+                drawHudLine(0.1111111111f*margin, 0.65625f * screenHeight + 0.04166666666f * margin, 0.8888888888f*margin, 0.65625f * screenHeight + 0.04166666666f * margin, 12.0f, 0.f,1.f,0.f,1.f);
+            } else {
+                drawHudQuad(gHudLayout.shootBtn, shootButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
+                drawHudLine(0.1111111111f*margin, 0.65625f * screenHeight + 0.04166666666f * margin, 0.8888888888f*margin, 0.65625f * screenHeight + 0.04166666666f * margin, 12.0f, 0.f,0.f,0.f,1.f);
+                drawHudLine(0.1111111111f*margin, 0.65625f * screenHeight + 0.04166666666f * margin, (0.1111111111f+(0.7777777777f*gGameSettings.armTimer/playerShip_->chargeTime))*margin, 0.65625f * screenHeight + 0.04166666666f * margin, 12.0f, 1.f,0.f,0.f,1.f);
+            }
         } else {
-            drawHudQuad(margin / 3.6f, bottomY, margin/3.0f, margin/3.0f, shootButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.shootBtn, shootButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
         }
 
         // Plasma Ammo Button
         if (gGameSettings.plasmaReady) {
-            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, plasmaButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.plasmaBtn, plasmaButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
         } else {
-            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, plasmaButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.plasmaBtn, plasmaButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
         }
+
         // Laser Ammo Button
         if (gGameSettings.laserReady) {
-            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, laserButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.laserBtn, laserButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.laserAmmoReadout, laserAmmoSelected_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudNumber(gGameSettings.laserAmmo, gHudLayout.laserAmmoReadout.centerX, gHudLayout.laserAmmoReadout.centerY, 0.04f*margin, 0.08f*margin, 0.02f*margin, 6.0f, 0.0f, 0.0f, 0.0f, 1.0f);
         } else {
-            drawHudQuad(margin - margin / 3.6f - margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, laserButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.laserBtn, laserButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.laserAmmoReadout, laserAmmoReadout_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudNumber(gGameSettings.laserAmmo, gHudLayout.laserAmmoReadout.centerX, gHudLayout.laserAmmoReadout.centerY, 0.04f*margin, 0.08f*margin, 0.02f*margin, 6.0f, 1.0f, 1.0f, 1.0f, 1.0f);
         }
+
         // Bomb Ammo Button
         if (gGameSettings.bombReady) {
-            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, bombButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.bombBtn, bombButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.bombAmmoReadout, bombAmmoSelected_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudNumber(gGameSettings.bombAmmo, gHudLayout.bombAmmoReadout.centerX, gHudLayout.bombAmmoReadout.centerY, 0.04f*margin, 0.08f*margin, 0.02f*margin, 6.0f, 0.0f, 0.0f, 0.0f, 1.0f);
         } else {
-            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY - margin/12.0f, margin/6.0f, margin/6.0f, bombButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.bombBtn, bombButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.bombAmmoReadout, bombAmmoReadout_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudNumber(gGameSettings.bombAmmo, gHudLayout.bombAmmoReadout.centerX, gHudLayout.bombAmmoReadout.centerY, 0.04f*margin, 0.08f*margin, 0.02f*margin, 6.0f, 1.0f, 1.0f, 1.0f, 1.0f);
         }
+
         // Rocket Ammo Button
         if (gGameSettings.rocketReady) {
-            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, rocketButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.rocketBtn, rocketButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.rocketAmmoReadout, rocketAmmoSelected_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudNumber(gGameSettings.rocketAmmo, gHudLayout.rocketAmmoReadout.centerX, gHudLayout.rocketAmmoReadout.centerY, 0.04f*margin, 0.08f*margin, 0.02f*margin, 6.0f, 0.0f, 0.0f, 0.0f, 1.0f);
         } else {
-            drawHudQuad(margin - margin / 3.6f + margin/12.0f, bottomY + margin/12.0f, margin/6.0f, margin/6.0f, rocketButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.rocketBtn, rocketButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.rocketAmmoReadout, rocketAmmoReadout_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudNumber(gGameSettings.rocketAmmo, gHudLayout.rocketAmmoReadout.centerX, gHudLayout.rocketAmmoReadout.centerY, 0.04f*margin, 0.08f*margin, 0.02f*margin, 6.0f, 1.0f, 1.0f, 1.0f, 1.0f);
         }
 
         // Boost Button
         if (gGameSettings.boosting) {
-            drawHudQuad(screenWidth-0.5f*margin, bottomY, 0.25f*margin, 0.25f*margin, boostButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.boostBtn, boostButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
         } else {
-            drawHudQuad(screenWidth-0.5f*margin, bottomY, 0.25f*margin, 0.25f*margin, boostButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.boostBtn, boostButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
         }
 
         // Brake Button
         if (gGameSettings.braking) {
-            drawHudQuad(screenWidth-0.1875f*margin, bottomY, 0.25f*margin, 0.25f*margin, brakeButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.brakeBtn, brakeButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
         } else {
-            drawHudQuad(screenWidth-0.1875f*margin, bottomY, 0.25f*margin, 0.25f*margin, brakeButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.brakeBtn, brakeButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
         }
 
-        // Dodge SW Button
+        // Dodge Buttons
         if (gGameSettings.dodgingSW) {
-            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudQuad(gHudLayout.dodgeSW, dodgeSWbuttonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
         } else {
-            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudQuad(gHudLayout.dodgeSW, dodgeSWbuttonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
         }
-        // Dodge NW Button (90 deg)
         if (gGameSettings.dodgingNW) {
-            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+            drawHudQuad(gHudLayout.dodgeNW, dodgeSWbuttonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 90);
         } else {
-            drawHudQuad(screenWidth-0.8125f*margin - 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+            drawHudQuad(gHudLayout.dodgeNW, dodgeSWbuttonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 90);
         }
-        // Dodge SE Button (270 deg)
         if (gGameSettings.dodgingSE) {
-            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+            drawHudQuad(gHudLayout.dodgeSE, dodgeSWbuttonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 270);
         } else {
-            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY + 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+            drawHudQuad(gHudLayout.dodgeSE, dodgeSWbuttonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 270);
         }
-        // Dodge NE Button (180 deg)
         if (gGameSettings.dodgingNE) {
-            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonDown, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+            drawHudQuad(gHudLayout.dodgeNE, dodgeSWbuttonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 180);
         } else {
-            drawHudQuad(screenWidth-0.8125f*margin + 0.0625f*margin, bottomY - 0.0625f*margin, 0.125f*margin, 0.125f*margin, dodgeSWbuttonUp, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+            drawHudQuad(gHudLayout.dodgeNE, dodgeSWbuttonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 180);
         }
 
-        // Calibrate Button (Top Right)
+        // Calibrate Button
         if (gGameSettings.calibrationRequested) {
-            drawHudQuad(screenWidth-0.8125f*margin, topY, 0.25f*margin, 0.25f*margin, calibrateButtonDown, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.calibrateBtn, calibrateButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f);
         } else {
-            drawHudQuad(screenWidth-0.8125f*margin, topY, 0.25f*margin, 0.25f*margin, calibrateButtonUp, 1.0f, 1.0f, 1.0f, 1.0f);
+            drawHudQuad(gHudLayout.calibrateBtn, calibrateButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f);
         }
 
-        // Pause Button (Top Left)
-        drawHudQuad(0.8125f*margin, topY, 0.25f*margin, 0.25f*margin, pauseButton, 1.0f, 1.0f, 1.0f, 1.0f);
+        // Pause Button
+        drawHudQuad(gHudLayout.pauseBtn, pauseButton_, 1.0f, 1.0f, 1.0f, 1.0f);
 
-        // Profile Picture (commented out until I get User Profiles implemented)
-        // drawHudQuad(screenWidth-0.1875f*margin, topY, 0.25f*margin, 0.25f*margin, profilePicture, 1.0f, 1.0f, 1.0f, 1.0f);
-
-        // Look Upwards button (Up = smaller Y)
+        // Look Upwards / Left / Right / Down buttons
         if (gGameSettings.lookingUpward) {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudQuad(gHudLayout.lookUpBtn, upButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
         } else {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 0);
+            drawHudQuad(gHudLayout.lookUpBtn, upButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 0);
         }
-        // Look Left button (270 deg)
         if (gGameSettings.lookingLeft) {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+            drawHudQuad(gHudLayout.lookLeftBtn, upButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 270);
         } else {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight - 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 270);
+            drawHudQuad(gHudLayout.lookLeftBtn, upButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 270);
         }
-        // Look Right button (90 deg)
         if (gGameSettings.lookingRight) {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+            drawHudQuad(gHudLayout.lookRightBtn, upButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 90);
         } else {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.0625f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 90);
+            drawHudQuad(gHudLayout.lookRightBtn, upButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 90);
         }
-        // Look Down button (180 deg) (Down = larger Y)
         if (gGameSettings.lookingDown) {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonDown, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+            drawHudQuad(gHudLayout.lookDownBtn, upButtonDown_, 1.0f, 1.0f, 1.0f, 1.0f, 180);
         } else {
-            drawHudQuad(screenWidth-0.875f*margin, 0.5f * screenHeight + 0.1875f*margin, 0.125f*margin, 0.125f*margin, upButtonUp, 1.0f, 1.0f, 1.0f, 1.0f, 180);
+            drawHudQuad(gHudLayout.lookDownBtn, upButtonUp_, 1.0f, 1.0f, 1.0f, 1.0f, 180);
         }
+
+        // Draw Boost readout
+        drawHudLine(screenWidth - 0.9375f * margin, 0.65625f * screenHeight + 0.0625f * margin, screenWidth - 0.0625f * margin, 0.65625f * screenHeight + 0.0625f * margin, 12.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+        drawHudLine(screenWidth - 0.9375f * margin, 0.65625f * screenHeight + 0.0625f * margin, screenWidth - 0.9375f * margin + (0.875f * margin) * (gGameSettings.currentBoost / playerShip_->maxBoost), 0.65625f * screenHeight + 0.0625f * margin, 12.0f, 0.0f, 0.8f, 0.8f, 1.0f);
+
+        // Draw Health readout
+        drawHudLine(0.0625f * margin, 0.34375f * screenHeight - 0.0625f * margin, 0.9375f * margin, 0.34375f * screenHeight - 0.0625f * margin, 12.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+        drawHudLine(0.0625f * margin, 0.34375f * screenHeight - 0.0625f * margin, 0.0625f * margin + 0.875f * margin * (gGameSettings.currentHealth / playerShip_->maxHealth), 0.34375f * screenHeight - 0.0625f * margin, 12.0f, 1.0f, 0.0f, 0.0f, 1.0f);
+
+        // Draw Shields readouts
+        for (int i = 1; i <= playerShip_->maxShieldCount; i++) {
+            float yPos = 0.34375f * screenHeight - 0.0625f * margin * static_cast<float>(i + 1);
+            if (i > gGameSettings.currentShieldCount) {
+                drawHudLine(0.0625f * margin, yPos, 0.0625f * margin + 0.875f * margin * (playerShip_->maxShields / playerShip_->maxHealth), yPos, 12.0f, 0.25f, 0.25f, 0.25f, 1.0f);
+            } else if (i < gGameSettings.currentShieldCount) {
+                drawHudLine(0.0625f * margin, yPos, 0.0625f * margin + 0.875f * margin * (playerShip_->maxShields / playerShip_->maxHealth), yPos, 12.0f, 0.0f, 1.0f, 0.0f, 1.0f);
+            } else {
+                drawHudLine(0.0625f * margin, yPos, 0.0625f * margin + 0.875f * margin * (playerShip_->maxShields / playerShip_->maxHealth), yPos, 12.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+                drawHudLine(0.0625f * margin, yPos, 0.0625f * margin + 0.875f * margin * (gGameSettings.currentShields / playerShip_->maxHealth), yPos, 12.0f, 0.0f, 1.0f, 1.0f, 1.0f);
+            }
+        }
+
     }
 
     shader_->deactivate();
     SDL_EndGPURenderPass(renderPass);
     SDL_SubmitGPUCommandBuffer(commandBuffer);
+}
+
+void Renderer::drawHudDigit(int digit, float centerX, float centerY, float w, float h, float thickness, float r, float g, float b, float a) {
+    if (digit < 0 || digit > 9) return;
+
+    float x0 = centerX - w * 0.5f;
+    float x1 = centerX + w * 0.5f;
+    float y0 = centerY - h * 0.5f;
+    float y1 = centerY;
+    float y2 = centerY + h * 0.5f;
+
+    static const bool segments[10][7] = {
+        {true,  true,  true,  true,  true,  true,  false}, // 0
+        {false, true,  true,  false, false, false, false}, // 1
+        {true,  true,  false, true,  true,  false, true }, // 2
+        {true,  true,  true,  true,  false, false, true }, // 3
+        {false, true,  true,  false, false, true,  true }, // 4
+        {true,  false, true,  true,  false, true,  true }, // 5
+        {true,  false, true,  true,  true,  true,  true }, // 6
+        {true,  true,  true,  false, false, false, false}, // 7
+        {true,  true,  true,  true,  true,  true,  true }, // 8
+        {true,  true,  true,  true,  false, true,  true }  // 9
+    };
+
+    const bool *s = segments[digit];
+    if (s[0]) drawHudLine(x0, y0, x1, y0, thickness, r, g, b, a);
+    if (s[1]) drawHudLine(x1, y0, x1, y1, thickness, r, g, b, a);
+    if (s[2]) drawHudLine(x1, y1, x1, y2, thickness, r, g, b, a);
+    if (s[3]) drawHudLine(x0, y2, x1, y2, thickness, r, g, b, a);
+    if (s[4]) drawHudLine(x0, y1, x0, y2, thickness, r, g, b, a);
+    if (s[5]) drawHudLine(x0, y0, x0, y1, thickness, r, g, b, a);
+    if (s[6]) drawHudLine(x0, y1, x1, y1, thickness, r, g, b, a);
+}
+
+void Renderer::drawHudNumber(int number, float centerX, float centerY, float digitW, float digitH, float spacing, float thickness, float r, float g, float b, float a) {
+    if (number < 0) number = 0;
+    std::string s = std::to_string(number);
+    int numDigits = static_cast<int>(s.length());
+    float totalW = numDigits * digitW + (numDigits - 1) * spacing;
+    float startX = centerX - totalW * 0.5f + digitW * 0.5f;
+
+    for (int i = 0; i < numDigits; ++i) {
+        int d = s[i] - '0';
+        float curX = startX + i * (digitW + spacing);
+        drawHudDigit(d, curX, centerY, digitW, digitH, thickness, r, g, b, a);
+    }
 }
 
 void Renderer::drawHudLine(float x1, float y1, float x2, float y2, float thickness, float r, float g, float b, float a) {
@@ -511,12 +639,16 @@ void Renderer::drawHudLine(float x1, float y1, float x2, float y2, float thickne
     };
     std::vector<Index> lineIndices = {0, 1, 2, 0, 2, 3};
 
-    auto checkerboard = TextureAsset::createCheckerboardTexture(device_, 64, 64, 32);
-    Model tempLineModel(device_, lineVertices, lineIndices, checkerboard);
+    auto solidTexture = TextureAsset::createSolidTexture(device_,255,255,255,255);
+    Model tempLineModel(device_, lineVertices, lineIndices, solidTexture);
 
     shader_->setProjectionMatrix(ortho2D);
     shader_->setColor(r, g, b, a);
     shader_->drawModel(tempLineModel);
+}
+
+void Renderer::drawHudQuad(const HudQuadRect &rect, std::shared_ptr<TextureAsset> texture, float r, float g, float b, float a, int rotationDegrees) {
+    drawHudQuad(rect.centerX, rect.centerY, rect.width, rect.height, texture, r, g, b, a, rotationDegrees);
 }
 
 void Renderer::drawHudQuad(float centerX, float centerY, float w, float h, std::shared_ptr<TextureAsset> texture, float r, float g, float b, float a, int rotationDegrees) {
@@ -625,6 +757,45 @@ bool Renderer::init() {
     return true;
 }
 
+bool Renderer::ensureMirrorTextures() {
+    if (mirrorColorTexture_ && mirrorDepthTexture_) {
+        return true;
+    }
+
+    Uint32 size = 256;
+    SDL_GPUTextureCreateInfo colorInfo = {};
+    colorInfo.type = SDL_GPU_TEXTURETYPE_2D;
+    colorInfo.format = SDL_GetGPUSwapchainTextureFormat(device_, window_);
+    colorInfo.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+    colorInfo.width = size;
+    colorInfo.height = size;
+    colorInfo.layer_count_or_depth = 1;
+    colorInfo.num_levels = 1;
+    mirrorColorTexture_ = SDL_CreateGPUTexture(device_, &colorInfo);
+
+    SDL_GPUTextureCreateInfo depthInfo = {};
+    depthInfo.type = SDL_GPU_TEXTURETYPE_2D;
+    depthInfo.format = depthFormat_;
+    depthInfo.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+    depthInfo.width = size;
+    depthInfo.height = size;
+    depthInfo.layer_count_or_depth = 1;
+    depthInfo.num_levels = 1;
+    mirrorDepthTexture_ = SDL_CreateGPUTexture(device_, &depthInfo);
+
+    SDL_GPUSamplerCreateInfo samplerInfo = {};
+    samplerInfo.min_filter = SDL_GPU_FILTER_LINEAR;
+    samplerInfo.mag_filter = SDL_GPU_FILTER_LINEAR;
+    samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    samplerInfo.max_lod = 1.0f;
+    SDL_GPUSampler *sampler = SDL_CreateGPUSampler(device_, &samplerInfo);
+
+    mirrorTextureAsset_ = TextureAsset::createFromGPUTexture(device_, mirrorColorTexture_, sampler);
+    return mirrorColorTexture_ != nullptr && mirrorDepthTexture_ != nullptr;
+}
+
 bool Renderer::ensureDepthTexture(Uint32 width, Uint32 height) {
     if (depthTexture_ && width == width_ && height == height_) {
         return true;
@@ -646,6 +817,7 @@ bool Renderer::ensureDepthTexture(Uint32 width, Uint32 height) {
 
     width_ = width;
     height_ = height;
+    gHudLayout.update(static_cast<float>(width_), static_cast<float>(height_));
     return depthTexture_ != nullptr;
 }
 
@@ -735,7 +907,38 @@ void Renderer::createModels() {
     // 2. Initialize Skybox Model with default startup texture (level1_2skybox.png)
     updateSkybox("level1_2skybox.png");
 
-    // 3. Create Utah Teapot & Polyhedra Models with Solid Textures
+    // 3. Pre-load HUD textures ONCE
+    hudSolidTexture_ = TextureAsset::createSolidTexture(device_, 255, 255, 255, 255);
+    shootButtonCharged_ = TextureAsset::loadAsset(device_, "shootbuttoncharged.png");
+    shootButtonDown_ = TextureAsset::loadAsset(device_, "shootbuttondown.png");
+    shootButtonUp_ = TextureAsset::loadAsset(device_, "shootbuttonup.png");
+    plasmaButtonDown_ = TextureAsset::loadAsset(device_, "plasmabuttondown.png");
+    plasmaButtonUp_ = TextureAsset::loadAsset(device_, "plasmabuttonup.png");
+    laserButtonDown_ = TextureAsset::loadAsset(device_, "laserbuttondown.png");
+    laserButtonUp_ = TextureAsset::loadAsset(device_, "laserbuttonup.png");
+    bombButtonDown_ = TextureAsset::loadAsset(device_, "bombbuttondown.png");
+    bombButtonUp_ = TextureAsset::loadAsset(device_, "bombbuttonup.png");
+    rocketButtonDown_ = TextureAsset::loadAsset(device_, "rocketbuttondown.png");
+    rocketButtonUp_ = TextureAsset::loadAsset(device_, "rocketbuttonup.png");
+    boostButtonDown_ = TextureAsset::loadAsset(device_, "boostbuttondown.png");
+    boostButtonUp_ = TextureAsset::loadAsset(device_, "boostbuttonup.png");
+    brakeButtonDown_ = TextureAsset::loadAsset(device_, "brakebuttondown.png");
+    brakeButtonUp_ = TextureAsset::loadAsset(device_, "brakebuttonup.png");
+    dodgeSWbuttonDown_ = TextureAsset::loadAsset(device_, "dodgeswbuttondown.png");
+    dodgeSWbuttonUp_ = TextureAsset::loadAsset(device_, "dodgeswbuttonup.png");
+    calibrateButtonDown_ = TextureAsset::loadAsset(device_, "calibratebuttondown.png");
+    calibrateButtonUp_ = TextureAsset::loadAsset(device_, "calibratebuttonup.png");
+    pauseButton_ = TextureAsset::loadAsset(device_, "pausebutton.png");
+    upButtonDown_ = TextureAsset::loadAsset(device_, "upbuttondown.png");
+    upButtonUp_ = TextureAsset::loadAsset(device_, "upbuttonup.png");
+    rocketAmmoReadout_ = TextureAsset::loadAsset(device_, "rocketammoreadout.png");
+    rocketAmmoSelected_ = TextureAsset::loadAsset(device_, "rocketammoselected.png");
+    laserAmmoReadout_ = TextureAsset::loadAsset(device_, "laserammoreadout.png");
+    laserAmmoSelected_ = TextureAsset::loadAsset(device_, "laserammoselected.png");
+    bombAmmoReadout_ = TextureAsset::loadAsset(device_, "bombammoreadout.png");
+    bombAmmoSelected_ = TextureAsset::loadAsset(device_, "bombammoselected.png");
+
+    // 4. Create Utah Teapot & Polyhedra Models with Solid Textures
     auto solidTexture = TextureAsset::createSolidTexture(device_, 255, 255, 255, 255);
     auto checkerTexture = TextureAsset::createCheckerboardTexture(device_, 255, 255, 32);
 

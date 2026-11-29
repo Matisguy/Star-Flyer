@@ -33,6 +33,14 @@ public:
             uint8_t b = 255,
             uint8_t a = 255);
 
+    /**
+     * Wraps an existing SDL_GPUTexture and SDL_GPUSampler
+     */
+    static std::shared_ptr<TextureAsset>
+    createFromGPUTexture(SDL_GPUDevice *device, SDL_GPUTexture *texture, SDL_GPUSampler *sampler) {
+        return std::shared_ptr<TextureAsset>(new TextureAsset(device, texture, sampler));
+    }
+
     ~TextureAsset();
 
     SDL_GPUTexture *getTexture() const { return texture_; }

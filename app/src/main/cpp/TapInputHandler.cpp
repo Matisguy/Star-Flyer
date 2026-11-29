@@ -71,7 +71,7 @@ void TapInputHandler::handleEvent(const SDL_Event &event, int screenWidth, int s
             float topY = 0.1875f * screenHeight;
 
             // Alert Screen
-            if (isInside(x,y,0.25f*margin,0.5f * screenHeight - 0.25f*margin,0.75f*margin,0.5f * screenHeight + 0.5f*margin)) {
+            if (isInside(x,y,0.25f*margin,0.5f * screenHeight - 0.25f*margin,0.75f*margin,0.5f * screenHeight + 0.25f*margin)) {
 
             }
 
@@ -187,8 +187,7 @@ void TapInputHandler::handleEvent(const SDL_Event &event, int screenWidth, int s
 
             // Pause Button (Top Left)
             if (isInside(x,y,0.6875f*margin,topY-0.125f*margin,0.9375f*margin,topY + 0.125f*margin)) {
-                gGameSettings.isPaused = true;
-                gGameSettings.gameState = GameState::PAUSED;
+                applyGameState(GameState::PAUSED);
             }
 
             // Profile Picture
@@ -205,41 +204,50 @@ void TapInputHandler::handleEvent(const SDL_Event &event, int screenWidth, int s
     } else if (isMotion && isHeld_) {
         tapX_ = x;
         tapY_ = y;
-    } else if (isUp && isHeld_) {
-        // Trigger Hitmarker at release point
-        hitmarker_.x = tapX_;
-        hitmarker_.y = tapY_;
-        hitmarker_.timeRemaining = 0.05f; // 0.05 seconds
+    } else if (isUp) {
+        gGameSettings.braking = false;
+        gGameSettings.boosting = false;
+        gGameSettings.lookingBack = false;
+        gGameSettings.lookingUpward = false;
+        gGameSettings.lookingLeft = false;
+        gGameSettings.lookingRight = false;
+        gGameSettings.lookingDown = false;
 
-        // Fire the Gun
-        if (gGameSettings.armingShot) {
-            //Write the gun specifics in detail later
-            gGameSettings.armingShot = false;
-            gGameSettings.armTimer = 0.0f;
+        if (isHeld_) {
+            // Trigger Hitmarker at release point
+            hitmarker_.x = tapX_;
+            hitmarker_.y = tapY_;
+            hitmarker_.timeRemaining = 0.05f; // 0.05 seconds
 
-        }
+            // Fire the Gun
+            if (gGameSettings.armingShot) {
+                //Write the gun specifics in detail later
+                gGameSettings.armingShot = false;
+                gGameSettings.armTimer = 0.0f;
+            }
 
-        // Send shotAt and chargedShot signals to pointed object
-        if (pointedObject_) {
-            bool isCharged = (holdDuration_ >= gGameSettings.chargeTime);
-            pointedObject_->shotAt = true;
-            pointedObject_->chargedShot = isCharged;
+            // Send shotAt and chargedShot signals to pointed object
+            if (pointedObject_) {
+                bool isCharged = (holdDuration_ >= gGameSettings.chargeTime);
+                pointedObject_->shotAt = true;
+                pointedObject_->chargedShot = isCharged;
 
-            // Spawn floating message where teapot was destroyed
-            FloatingMessage msg;
-            msg.position = pointedObject_->position;
-            msg.text = "You Found Russel's Teapot!";
-            msg.timeRemaining = 2.0f;
-            floatingMessages_.push_back(msg);
+                // Spawn floating message where teapot was destroyed
+                FloatingMessage msg;
+                msg.position = pointedObject_->position;
+                msg.text = "You Found Russel's Teapot!";
+                msg.timeRemaining = 2.0f;
+                floatingMessages_.push_back(msg);
 
 #if defined(__ANDROID__)
-            triggerAndroidBanner("You Found Russel's Teapot!");
+                triggerAndroidBanner("You Found Russel's Teapot!");
 #endif
-        }
+            }
 
-        isHeld_ = false;
-        holdDuration_ = 0.0f;
-        pointedObject_ = nullptr;
+            isHeld_ = false;
+            holdDuration_ = 0.0f;
+            pointedObject_ = nullptr;
+        }
     }
 }
 
